@@ -5,6 +5,7 @@
 #include "bbscript.h"
 
 void ASWInitFunctions();
+void ASWValidateLayout();
 
 // I have no fucking idea what UE4SS is doing with their FVector, but it breaks stuff
 struct SimpleFVector {
@@ -66,22 +67,16 @@ std::vector<asw_stage_call> asw_stage_recorded();
 class asw_rollback
 {
 public:
-  // Element stride is 0x8750, read out of the game's own indexing code rather
-  // than inferred -- both SaveBackup and Rollback compute the slot address as
-  //     imul rsi,rax,00008750 ; add rsi,[rcx+10]
-  // The struct was 0x8740 here, so BackupData[i] addressed 0x10*i bytes low.
-  // At i=19 that is 0xB0 short of the real slot, which is what made the
-  // save-state copy in the rewind path read and write across a slot boundary.
+  // December 2026: SaveBackup and Rollback both index slots with
+  // imul ..., 0x8760. The engine's inline snapshot grew by 0x10.
   struct backup_data
   {
     FIELD(0x0, bool, bSet);
-
-    char pad[0x8750];
+    char pad[0x8760];
   };
-  static_assert(sizeof(backup_data) == 0x8750,
-                "backup_data must match the engine's 0x8750 element stride; "
-                "BackupData[i] indexing depends on it");
-  
+  static_assert(sizeof(backup_data) == 0x8760,
+                "backup_data must match the engine's save-slot stride");
+
   static asw_rollback *get();
   
   FIELD(0x8, int, MaxBackupFrame);
@@ -428,29 +423,30 @@ public:
   FIELD(0xC3C, atk_param_ex, atk_param_ex_counter); // Outdated?
   FIELD(0xD20, atk_param, atk_param_defend); // Outdated?
   FIELD(0x1140, atk_param_ex, atk_param_ex_defend); // Outdated?
-  FIELD(0x1218, int, throw_invuln_time);
-  FIELD(0x1220, int, strike_invuln_time);
+  FIELD(0x1268, int, throw_invuln_time);
+  FIELD(0x1270, int, strike_invuln_time);
+  // December 2026: script context and later entity/player fields moved +0x50.
   // bbscript
-  FIELD(0x1288, bbscript::event_bitmask, event_handler_bitmask);
-  FIELD(0x12D8, char*, bbs_file);
-  FIELD(0x12E0, char*, script_base);
-  FIELD(0x12E8, char*, next_script_cmd);
-  FIELD(0x12F0, char*, first_script_cmd);
+  FIELD(0x12D8, bbscript::event_bitmask, event_handler_bitmask);
+  FIELD(0x1328, char*, bbs_file);
+  FIELD(0x1330, char*, script_base);
+  FIELD(0x1338, char*, next_script_cmd);
+  FIELD(0x1340, char*, first_script_cmd);
 
-  ARRAY_FIELD(0x12F8, char[32], sprite_name);
-  FIELD(0x1318, int, sprite_duration);
-  FIELD(0x1320, int, sprite_total_duration);
-  //    FIELD(0x3740, int, sprite_changes);
-  //    ARRAY_FIELD(0x13bc, event_handler[(size_t)bbscript::event_type::MAX], event_handlers);
-  //    ARRAY_FIELD(0x37a4, char[20], state_name); // m_CurActionName (old: 0x3628, 0x118 offset)
+  ARRAY_FIELD(0x1348, char[32], sprite_name);
+  FIELD(0x1368, int, sprite_duration);
+  FIELD(0x1370, int, sprite_total_duration);
+  //    FIELD(0x3790, int, sprite_changes);
+  //    ARRAY_FIELD(0x140C, event_handler[(size_t)bbscript::event_type::MAX], event_handlers);
+  //    ARRAY_FIELD(0x37F4, char[20], state_name); // m_CurActionName (old: 0x3628, 0x118 offset)
 
   // m_ActionRequestInfo, Ghidra: 0x3674, 0x118 offset?)
   // Ghidra + 0x118 = 0x378C (from state_name)
-  FIELD(0x38D4, ActionReqInfo, action_info);
+  FIELD(0x3924, ActionReqInfo, action_info);
 
   // m_ActionRequestInfo, Ghidra: 0x36c4, 0x118 offset?)
   // Ghidra + 0x118 = 0x37DC (from state_name)
-  FIELD(0x3924, ActionReqInfo, action_info_reg);
+  FIELD(0x3974, ActionReqInfo, action_info_reg);
 
   bool is_active() const;
   bool is_pushbox_active() const;
@@ -698,21 +694,21 @@ enum PLATTACK_FLAG {
 class asw_player : public asw_entity {
 
 public:
-  FIELD(0x6320, int, enable_flag); // original: 0x6080 -> fixed: 0x60E0 (+0x060)
-  FIELD(0x632C, int, attack_flag); // original: 0x5F90 -> fixed: 0x60EC (+0x060)
-  FIELD(0x6340, int, blockstun); // original: 0x60A0 + 0x060 = 0x6100
-  FIELD(0x9B08, int, hitstun); // original: 0x9868 + 0x060 = 0x98C8
+  FIELD(0x6370, int, enable_flag);
+  FIELD(0x637C, int, attack_flag);
+  FIELD(0x6390, int, blockstun);
+  FIELD(0x9B58, int, hitstun);
 
-  FIELD(0x9BD8, int, pushboxYUpperAir);
-  FIELD(0x9BDC, int, pushboxYLowerAir);
+  FIELD(0x9C28, int, pushboxYUpperAir);
+  FIELD(0x9C2C, int, pushboxYLowerAir);
 
-  FIELD(0xC50C, ID_CMNACT, cur_cmn_action_id); // original: 0xC26C + 0x060 = 0xC2CC
-  FIELD(0xD248, int, slowdown_timer); // original: 0xCF9C + 0x060 = 0xCFFC
-  FIELD(0x10900, MoveDataCollection, move_datas);
+  FIELD(0xC55C, ID_CMNACT, cur_cmn_action_id);
+  FIELD(0xD298, int, slowdown_timer);
+  FIELD(0x10950, MoveDataCollection, move_datas);
 
-  FIELD(0x10360, int, afro); // m_IsAfro Header: 0xed28, Offset: 0x508
-  FIELD(0x10398, int, afroW);
-  FIELD(0x1039C, int, afroH);
+  FIELD(0x103B0, int, afro); // m_IsAfro Header: 0xed28, Offset: 0x508
+  FIELD(0x103E8, int, afroW);
+  FIELD(0x103EC, int, afroH);
 
   int calc_advantage();
   int script_frames_left();  // frames until the current state script ends, -1 if unknown

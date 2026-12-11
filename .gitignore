@@ -1,0 +1,5 @@
+.build/
+.tools/
+.xmake/
+/build/
+tools/__pycache__/

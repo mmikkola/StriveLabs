@@ -389,11 +389,11 @@ void draw_hitboxes(const DrawTool &tool, const asw_entity &entity, bool active) 
     DrawnHitbox drawn(box);
     if (box.type == hitbox::box_type::hurt && entity.is_strike_invuln()) {
       // Hidden, except Faust's items (afro, banana...): they sit unhittable but
-      // still matter, so they keep an outline. Owner's sprite name at +0x12F8
+      // still matter, so they keep an outline. Owner's sprite name at +0x1348
       // starts with the character code, "fau" for Faust.
       const auto *owner = entity.parent_ply;
       const bool faust_item = !entity.is_player && owner &&
-          std::strncmp(reinterpret_cast<const char *>(owner) + 0x12F8, "fau", 3) == 0;
+          std::strncmp(owner->get_sprite_name(), "fau", 3) == 0;
       if (!faust_item) continue;
       drawn.hollow = true;
     }

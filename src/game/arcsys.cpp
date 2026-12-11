@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+#include <stdexcept>
 
 UWorld** UWorld::GWorld = nullptr;
 
@@ -49,6 +50,29 @@ asw_entity_pushbox_bottom_t asw_entity_pushbox_bottom;
 
 using asw_entity_get_pushbox_t = void (*)(const asw_entity*, int*, int*, int*, int*);
 asw_entity_get_pushbox_t asw_entity_get_pushbox;
+
+// Check the native code that owns the layouts before installing any hooks.
+// A function signature can survive an update while its object fields move.
+void ASWValidateLayout() {
+  try {
+    const auto walker = sigscan::get().scan(
+        "\x4C\x8B\x81\x00\x00\x00\x00\x48\x8B\xFA\x48\x8B\xD9\x4D\x85\xC0\x74\x00\xBE\x02\x20\x00\x3B",
+        "xxx????xxxxxxxxxx?xxxxx");
+    const auto model = sigscan::get().scan(
+        "\x48\x83\xBF\x00\x00\x00\x00\x00\x74\x00\x45\x33\xC0\x48\x8D\x4C\x24\x38\x48\x8B\xD6",
+        "xxx????xx?xxxxxxxxxxx");
+    const auto save = sigscan::get().scan(
+        "\x48\x89\x74\x24\x00\x57\x48\x83\xEC\x00\x8B\x41\x00\x48\x8B\xF9\xFF\xC0",
+        "xxxx?xxxx?xx?xxxxx");
+    if (*reinterpret_cast<const uint32_t*>(walker + 3) != 0x1338 ||
+        *reinterpret_cast<const uint32_t*>(model + 3) != 0x43F0 ||
+        std::memcmp(reinterpret_cast<const void*>(save + 0x1C), "\x48\x69\xF0", 3) != 0 ||
+        *reinterpret_cast<const uint32_t*>(save + 0x1F) != sizeof(asw_rollback::backup_data))
+      throw std::runtime_error("layout changed");
+  } catch (const std::exception&) {
+    throw std::runtime_error("unsupported game layout (script context, actor links or rollback slots changed)");
+  }
+}
 
 void ASWInitFunctions() {
   auto GWorldPat = sigscan::get().scan("\x0F\x2E\x00\x74\x00\x48\x8B\x1D\x00\x00\x00\x00\x48\x85\xDB\x74", "xx?x?xxx????xxxx");

@@ -1183,6 +1183,7 @@ public:
 
     void start()
     {
+        ASWValidateLayout();
         const uint64_t UpdateBattle_Addr = sigscan::get().scan(
             "\x40\x53\x57\x41\x54\x41\x55\x48\x81\xEC\x88\x00\x00\x00", "xxxxxxxxxxxxxx");
         UpdateBattle_Detour = new PLH::x64Detour(UpdateBattle_Addr, reinterpret_cast<uint64_t>(&hook_UpdateBattle),

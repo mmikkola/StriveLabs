@@ -186,10 +186,7 @@ struct ReplayManager::Data
     using funcEffectCleanup_t = void (*)(asw_rollback*);
     funcEffectCleanup_t orig_EffectCleanupA = nullptr;
     funcEffectCleanup_t orig_EffectCleanupB = nullptr;
-    // Pre-resolved pointer to the game's is_battle flag byte.  Resolved at init
-    // from whichever candidate (sigscan, or a known hardcoded offset per game
-    // patch) produces a byte whose current value is 0 or 1.  If no candidate
-    // survives validation, stays null and the takeover hook skips the toggle.
+    // Resolved from native key-mapper code, never from an old absolute RVA.
     uint8_t* is_battle_ptr = nullptr;
 
     // Cursor for each side at the last BATTLE_START -- the anchor a capture slices
@@ -430,7 +427,7 @@ public:
 
 
     // ---- F9 effect repair -------------------------------------------------------
-    // Every fight object (asw_entity) links one Unreal effect actor at +0x43C8, and
+    // Every fight object (asw_entity) links one Unreal effect actor at +0x4418, and
     // the actor links back to its owner at +0x668. F9 restores the fight objects but
     // not the actors. Online, the game's rollback tracks actors and cleans up after
     // re-simulating; offline that tracking is off. So after F9:
@@ -443,7 +440,7 @@ public:
     funcFxRelease_t orig_FxRelease2 = nullptr;
     std::set<std::wstring> g_fx_classes;
 
-    // Second kind of linked actor: fight object +0x43A0 <-> actor +0x29C98, with an
+    // Second kind of linked actor: fight object +0x43F0 <-> actor +0x29C98, with an
     // "unlinked" flag at actor +0x2A094. The game's second rollback cleanup retires
     // them per class: clear the link, set the flag, call that class's release. A
     // rewind across a round change left one linked to a fight slot that no longer
@@ -473,11 +470,11 @@ public:
         collectFightObjects(objs);
         for (auto* e : objs)
         {
-            if (auto* a = *reinterpret_cast<Unreal::UObject**>(e + 0x43C8)) {
+            if (auto* a = *reinterpret_cast<Unreal::UObject**>(e + 0x4418)) {
                 auto* cls = a->GetClassPrivate();
                 if (cls && seen.insert(cls).second) g_fx_classes.insert(cls->GetName());
             }
-            if (auto* a = *reinterpret_cast<Unreal::UObject**>(e + 0x43A0)) {
+            if (auto* a = *reinterpret_cast<Unreal::UObject**>(e + 0x43F0)) {
                 auto* cls = a->GetClassPrivate();
                 if (cls && seen.insert(cls).second) g_actor_classes.insert(cls->GetName());
             }
@@ -497,13 +494,13 @@ public:
     // still running, the link is right and is kept. If not, the wrong one is let go and
     // the right one is made again by name with the game's own link functions, starting
     // partway through the way the game does it. This does not depend on the character.
-    static constexpr int kFxLink = 0x43C8, kModelLink = 0x43A0;
-    static constexpr int kFxName = 0x515C, kFxSource = 0x517C, kFxWithArgs = 0x5180, kFxArgs = 0x5184,
-                         kFxSaved = 0x51F0, kFxStarted = 0x51F4;          // started frame + move name: 36 bytes
-    static constexpr int kModelName = 0x521C, kModelSaved = 0x523C, kModelShared = 0x523D,
-                         kModelCommonFx = 0x523E, kModelTeam = 0x523F, kModelBlueprint = 0x5240,
-                         kModelStarted = 0x5244;                          // started frame + move name: 36 bytes
-    static constexpr int kSpawnArgs = 0x3DA8, kSpawnArgsSize = 0x6C, kFxStartTime = 0x54C0, kFxPlayed = 0x54C4;
+    static constexpr int kFxLink = 0x4418, kModelLink = 0x43F0;
+    static constexpr int kFxName = 0x51AC, kFxSource = 0x51CC, kFxWithArgs = 0x51D0, kFxArgs = 0x51D4,
+                         kFxSaved = 0x5240, kFxStarted = 0x5244;          // started frame + move name: 36 bytes
+    static constexpr int kModelName = 0x526C, kModelSaved = 0x528C, kModelShared = 0x528D,
+                         kModelCommonFx = 0x528E, kModelTeam = 0x528F, kModelBlueprint = 0x5290,
+                         kModelStarted = 0x5294;                          // started frame + move name: 36 bytes
+    static constexpr int kSpawnArgs = 0x3DF8, kSpawnArgsSize = 0x6C, kFxStartTime = 0x5510, kFxPlayed = 0x5514;
 
     using funcLinkFx_t = void (*)(void* obj, const char* name, int source);
     using funcLinkByName_t = void (*)(void* obj, const char* name);
@@ -633,7 +630,7 @@ public:
         collectFightObjects(objs);
         std::set<void*> linked;
         for (auto* e : objs)
-            if (auto* a = *reinterpret_cast<void**>(e + 0x43C8)) linked.insert(a);
+            if (auto* a = *reinterpret_cast<void**>(e + 0x4418)) linked.insert(a);
 
         std::vector<Unreal::UObject*> actors;
         {
@@ -664,11 +661,11 @@ public:
         collectFightObjects(slots, true);
         for (auto* e : slots)
         {
-            auto*& link = *reinterpret_cast<void**>(e + 0x43C8);
+            auto*& link = *reinterpret_cast<void**>(e + 0x4418);
             if (link && !usable.count(link))
             {
                 link = nullptr;
-                e[0x5534] = 1;
+                e[0x5584] = 1;
                 cleared++;
             }
         }
@@ -679,7 +676,7 @@ public:
         {
             std::set<void*> linked_b;
             for (auto* e : objs)
-                if (auto* a = *reinterpret_cast<void**>(e + 0x43A0)) linked_b.insert(a);
+                if (auto* a = *reinterpret_cast<void**>(e + 0x43F0)) linked_b.insert(a);
             std::vector<Unreal::UObject*> bs;
             {
                 std::vector<const wchar_t*> names;
@@ -732,7 +729,7 @@ public:
             auto* e = reinterpret_cast<const uint8_t*>(eng->players[side].entity);
             if (!e) continue;
             const int value = *reinterpret_cast<const int*>(reinterpret_cast<const uint8_t*>(eng) + side * 0x198 + 0x170);
-            const int threshold = *reinterpret_cast<const int16_t*>(e + 0x9CB6) * 100;  // same check as the game
+            const int threshold = *reinterpret_cast<const int16_t*>(e + 0x9D06) * 100;  // same check as the game
             if (value > threshold) orig_DangerShow(side, 2, 0);
             else orig_DangerHide(side);
         }
@@ -907,7 +904,7 @@ public:
             {
                 auto* e = eng->players[i].entity;
                 if (!e) continue;
-                const int wall = *reinterpret_cast<const int*>(reinterpret_cast<const uint8_t*>(e) + 0xD860);
+                const int wall = *reinterpret_cast<const int*>(reinterpret_cast<const uint8_t*>(e) + 0xD8B0);
                 const int x = e->pos_x;
                 if (!quiet && ((wall < worldWall[i] - 500) || (wall >= 10000) != (worldWall[i] >= 10000)))
                     COMBO_LOG("watch: P" + std::to_string(i + 1) + " wall damage " + std::to_string(worldWall[i]) + " -> " + std::to_string(wall) + " at " + std::to_string(pos));
@@ -1262,7 +1259,7 @@ public:
             p.x[i] = e->pos_x;
             p.y[i] = e->pos_y;
             p.action[i] = e->action_time;
-            p.hp[i] = *reinterpret_cast<const int*>(reinterpret_cast<const uint8_t*>(e) + 0x1254);
+            p.hp[i] = *reinterpret_cast<const int*>(reinterpret_cast<const uint8_t*>(e) + 0x12A4);
             const char* s = e->get_sprite_name();
             if (s) memcpy(p.sprite[i], s, strnlen(s, 32));
         }
@@ -1314,7 +1311,7 @@ public:
         int listed = 0;
         for (size_t i = 0; i < n; i++)
         {
-            if (inlinePart && ((i >= 0x3EA0 && i < 0x3EB0) || (i >= 0x6E10 && i < 0x6E18))) continue;
+            if (inlinePart && ((i >= 0x3EB0 && i < 0x3EC0) || (i >= 0x6E20 && i < 0x6E28))) continue;
             if (x[i] == y[i]) continue;
             differ++;
             if (listed < 8)
@@ -1334,11 +1331,11 @@ public:
         const auto* sb = reinterpret_cast<const uint8_t*>(&rollback->BackupData[b]);
         const size_t objSize = static_cast<size_t>(rollback->ObjVectorBufferSize);
         const size_t charSize = static_cast<size_t>(rollback->CharVectorBufferSize);
-        const auto* oa = *reinterpret_cast<const uint8_t* const*>(sa + 0x3EA0);
-        const auto* ob = *reinterpret_cast<const uint8_t* const*>(sb + 0x3EA0);
-        const auto* ca = *reinterpret_cast<const uint8_t* const*>(sa + 0x3EA8);
-        const auto* cb = *reinterpret_cast<const uint8_t* const*>(sb + 0x3EA8);
-        return trialBytes(sa, sb, 0x8750, "slot", true) + "; " + trialBytes(oa, ob, objSize, "objects", false) + "; "
+        const auto* oa = *reinterpret_cast<const uint8_t* const*>(sa + 0x3EB0);
+        const auto* ob = *reinterpret_cast<const uint8_t* const*>(sb + 0x3EB0);
+        const auto* ca = *reinterpret_cast<const uint8_t* const*>(sa + 0x3EB8);
+        const auto* cb = *reinterpret_cast<const uint8_t* const*>(sb + 0x3EB8);
+        return trialBytes(sa, sb, 0x8760, "slot", true) + "; " + trialBytes(oa, ob, objSize, "objects", false) + "; "
                + trialBytes(ca, cb, charSize, "characters", false);
     }
 
@@ -1983,7 +1980,7 @@ public:
         try
         {
             orig_LinkFx = reinterpret_cast<funcLinkFx_t>(sigscan::get().scan(
-                "\x40\x55\x53\x56\x41\x54\x41\x56\x48\x8D\x6C\x24\xC0\x48\x81\xEC\x40\x01\x00\x00\x33\xDB\xC6\x81\xA8\x3D\x00\x00\x00\x45\x33\xC9\x48\x89\x99\xC8\x3D\x00\x00\x48\x89\x99\xD0\x3D\x00\x00",
+                "\x40\x55\x53\x56\x41\x54\x41\x56\x48\x8D\x6C\x24\xC0\x48\x81\xEC\x40\x01\x00\x00\x33\xDB\xC6\x81\xF8\x3D\x00\x00\x00\x45\x33\xC9\x48\x89\x99\x18\x3E\x00\x00\x48\x89\x99\x20\x3E\x00\x00",
                 "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"));
             orig_LinkFxWithArgs = reinterpret_cast<funcLinkByName_t>(sigscan::get().scan(
                 "\x40\x55\x56\x41\x56\x41\x57\x48\x8D\x6C\x24\x88\x48\x81\xEC\x78\x01\x00\x00\x41\xB1\x01\x41\xB8\x17\x00\x00\x00\x4C\x8B\xF2\x48\x8B\xF1\xE8\x00\x00\x00\x00\x45\x33\xFF\x84\xC0",
@@ -2009,7 +2006,7 @@ public:
         {
             const auto rel = [](uintptr_t call) { return call + 5 + *reinterpret_cast<int32_t*>(call + 1); };
             const uintptr_t show = sigscan::get().scan(
-                "\x0F\xBF\x87\xB6\x9C\x00\x00\x40\x84\xED\x75\x00\x6B\xD0\x64\x3B\xCA\x7E\x00\x0F\xB6\x4F\x4C\x45\x33\xC0\x41\x8D\x50\x02\xE8",
+                "\x0F\xBF\x87\x06\x9D\x00\x00\x40\x84\xED\x75\x00\x6B\xD0\x64\x3B\xCA\x7E\x00\x0F\xB6\x4F\x4C\x45\x33\xC0\x41\x8D\x50\x02\xE8",
                 "xxxxxxxxxxx?xxxxxx?xxxxxxxxxxxx");
             const uintptr_t hide = sigscan::get().scan(
                 "\x6B\xC0\x64\x3B\xC8\x7F\x00\x0F\xB6\x4F\x4C\xE8", "xxxxxx?xxxxx");
@@ -2028,67 +2025,32 @@ public:
             "xxx????xxxxxxxxxxxx");
         orig_GetReplayManager = reinterpret_cast<funcGetReplayManager_t>(GetReplayManager_Addr);
 
-        // Resolve is_battle flag byte.  GGST's layout for this byte shifted
-        // between game patches: hardcoded 0x4F39B73 (Apr/May 2025 builds),
-        // hardcoded 0x4fa4713 (Sep 2025), and a sigscan-derived address
-        // (Nov 2025 builds, where the offset was no longer stable).  Picking
-        // the wrong one corrupts game state and crashes on replay takeover.
-        //
-        // Strategy: compute all candidates, then validate each by reading
-        // (NOT writing) the byte.  The real is_battle is always 0 or 1.
-        // Use the first candidate that survives.  If none do, leave
-        // is_battle_ptr null; the hook skips the toggle gracefully.
-        {
-            const auto game_mod = GetModuleHandleA("GGST-Win64-Shipping.exe");
-            const uintptr_t mod_base = game_mod
-                ? reinterpret_cast<uintptr_t>(game_mod)
-                : reinterpret_cast<uintptr_t>(GetModuleHandleA(NULL));
-
-            struct Candidate { const char* name; uint8_t* ptr; };
-            std::vector<Candidate> candidates;
-
-            // Candidate 1: Nov-2025 upstream sigscan -> RIP-relative decode.
-            try {
-                const uintptr_t hit = sigscan::get().scan(
-                    "\xE8\x00\x00\x00\x00\x84\xC0\x75\x00\xE8\x00\x00\x00\x00\x84\xC0\x75\x00\x48\x8B\xCF\x48\x8D\x14\x5B\x48\x03\x0D\x00\x00\x00\x00\x0F\xB6\x8C\xD1",
-                    "x????xxx?x????xxx?xxxxxxxxxx????xxxx");
-                const uintptr_t fn = *reinterpret_cast<int32_t*>(hit + 0x1) + hit + 0x5;
-                if (is_ptr_in_game_module(reinterpret_cast<const void*>(fn)) && is_ptr_in_game_module(reinterpret_cast<const void*>(fn + 0x6)))
-                {
-                    orig_BattleKeyCheck = fn;
-                    // Decode the first instruction's RIP-relative disp32 to reach is_battle.
-                    auto p = reinterpret_cast<uint8_t*>(
-                        *reinterpret_cast<int32_t*>(fn + 0x3) + fn + 0x7);
-                    candidates.push_back({"sigscan(nov)", p});
-                }
-            } catch (...) {
-                orig_BattleKeyCheck = 0;
-            }
-
-            // Candidate 2: Sep-2025 upstream hardcoded offset.
-            candidates.push_back({"hardcoded 0x4fa4713",
-                reinterpret_cast<uint8_t*>(mod_base + 0x4fa4713)});
-
-            // Candidate 3: Apr/May-2025 upstream hardcoded offset.
-            candidates.push_back({"hardcoded 0x4F39B73",
-                reinterpret_cast<uint8_t*>(mod_base + 0x4F39B73)});
-
-            for (const auto& c : candidates) {
-                if (!c.ptr) continue;
-                if (!is_ptr_in_game_module(c.ptr)) continue;
+        // Find the flag through the key mapper's native call site. A zero at an
+        // old absolute RVA is not evidence that it is still the right boolean:
+        // those fallbacks silently wrote unrelated data after game updates.
+        is_battle_ptr = nullptr;
+        orig_BattleKeyCheck = 0;
+        try {
+            const uintptr_t hit = sigscan::get().scan(
+                "\xE8\x00\x00\x00\x00\x84\xC0\x75\x00\xE8\x00\x00\x00\x00\x84\xC0\x75\x00\x48\x6B\xCD\x2C\x48\x03\x0D",
+                "x????xxx?x????xxx?xxxxxxx");
+            const uintptr_t fn = hit + 5 + *reinterpret_cast<const int32_t*>(hit + 1);
+            // movzx eax, byte ptr [rip+disp32]; ret
+            if (is_ptr_in_game_module(reinterpret_cast<const void*>(fn)) &&
+                is_ptr_in_game_module(reinterpret_cast<const void*>(fn + 7)) &&
+                std::memcmp(reinterpret_cast<const void*>(fn), "\x0F\xB6\x05", 3) == 0 &&
+                *reinterpret_cast<const uint8_t*>(fn + 7) == 0xC3) {
+                auto* flag = static_cast<uint8_t*>(get_rip_relative(fn + 3));
                 MEMORY_BASIC_INFORMATION mbi{};
-                if (!VirtualQuery(c.ptr, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS))
-                    || !(mbi.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) continue;
-                // Validate by READ only — never write until we've picked a winner.
-                // A real boolean flag will be 0 or 1; anything else means the
-                // address lands in .text/.rdata or an unrelated data byte.
-                const uint8_t b = *c.ptr;
-                if (b == 0 || b == 1) {
-                    is_battle_ptr = c.ptr;
-                    break;
+                if (is_ptr_in_game_module(flag) && VirtualQuery(flag, &mbi, sizeof(mbi)) &&
+                    mbi.State == MEM_COMMIT && !(mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) &&
+                    (mbi.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) &&
+                    *flag <= 1) {
+                    orig_BattleKeyCheck = fn;
+                    is_battle_ptr = flag;
                 }
             }
-        }
+        } catch (...) {}  // unresolved: use the mod's own takeover binds
 
         setManager(reinterpret_cast<ReplayManager_Internal*>(orig_GetReplayManager() - 0x8));
 
@@ -2132,14 +2094,10 @@ public:
 
     RECFLG_ENUM takeoverInput(RECFLG_ENUM recFlag, bool menuOpen) const
     {
-        // is_battle_ptr is pre-resolved at init from multiple candidates and only
-        // set if it actually points to a byte valued 0 or 1 (i.e., a real boolean
-        // flag).  If probing failed on this game build, or system state isn't
-        // ready, fall through with the original recFlag — no crash, just no
-        // live key-mapping override.
+        // Native key mapping is available only when its flag was resolved.
         const auto pad = gameState->getMainQuadrant();
         if (!binds::use_mod_binds && (is_battle_ptr == nullptr || system_red == nullptr
-            || system_red->m_BattleKey[pad] == nullptr))
+            || pad < 0 || pad >= PAD_ID_MAX || system_red->m_BattleKey[pad] == nullptr))
         {
             return recFlag;
         }
