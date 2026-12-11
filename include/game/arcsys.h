@@ -187,6 +187,9 @@ public:
 class asw_engine {
 public:
   static constexpr auto COORD_SCALE = .458f;
+  // Native frame increment: inc dword ptr [rcx+0x3E84]. The old 0x3E7C
+  // field stays zero, which makes the frame bar's duplicate-frame check stall.
+  static constexpr int GameFrameOffset = 0x3E84;
 
   static asw_engine *get();
 
@@ -210,7 +213,7 @@ public:
   FIELD(0x1330, int, pool_count);
   ARRAY_FIELD(0xC80, class asw_entity* [107], entities);
   ARRAY_FIELD(0x3868, asw_inputs[6], inputs);
-  FIELD(0x3E7C, int, GameFrame);
+  FIELD(GameFrameOffset, int, GameFrame);
 };
 
 class asw_scene {

@@ -37,10 +37,10 @@ namespace {
   // 32 bits (16 symbols, high first), then its CRC-8 (4 symbols). It goes after the version's pattern.
   constexpr int kShareSymbols = 24;
 
-  // Engine: GameFrame +0x3E7C; bit 0 of +0x330 set once players can act; inputs at
+  // Engine: bit 0 of +0x330 set once players can act; inputs at
   // +0x3868, 0x7E apart, P1's at [0], P2's at [3]. Battle state (+0xC50 of the game
   // state): round number at +0x118.
-  int frameOf(uintptr_t e) { return *reinterpret_cast<int*>(e + 0x3E7C); }
+  int frameOf(uintptr_t e) { return reinterpret_cast<asw_engine*>(e)->GameFrame; }
 
   struct Fight {
     uintptr_t engine = 0;

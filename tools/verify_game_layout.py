@@ -11,6 +11,8 @@ import re
 import struct
 
 ROOT = Path(__file__).resolve().parents[1]
+GAME_FRAME_OFFSET = int(re.search(r'GameFrameOffset\s*=\s*(0x[0-9A-Fa-f]+)',
+                                 (ROOT / 'include/game/arcsys.h').read_text(encoding='utf-8'))[1], 16)
 
 
 def u32(data, offset):
@@ -91,18 +93,20 @@ def unique(image, sections, signature):
 
 
 def guard(image, sections):
-    signatures = scans('src/game/arcsys.cpp', 'void ASWValidateLayout()')[:3]
-    walker, model, save = [unique(image, sections, sig) for sig in signatures]
+    signatures = scans('src/game/arcsys.cpp', 'void ASWValidateLayout()')[:4]
+    walker, model, save, frame = [unique(image, sections, sig) for sig in signatures]
     if (u32(image, walker + 3) != 0x1338 or u32(image, model + 3) != 0x43f0
             or image[save + 0x1c:save + 0x1f] != b'\x48\x69\xf0'
-            or u32(image, save + 0x1f) != 0x8760):
+            or u32(image, save + 0x1f) != 0x8760
+            or u32(image, frame + 2) != GAME_FRAME_OFFSET):
         raise ValueError('Unsupported native layout')
-    return walker, model, save
+    return walker, model, save, frame
 
 
 def verify(image, sections):
-    walker, model, save = guard(image, sections)
+    walker, model, save, frame = guard(image, sections)
     print('PASS startup guard: script cursor 0x1338, model link 0x43F0, slot stride 0x8760')
+    print(f'PASS native frame increment: GameFrame at 0x{GAME_FRAME_OFFSET:X}')
     replay = scans('src/core/replay_manager.cpp', 'void initialize(GameState&')
     # SaveBackup, Rollback, cleanup call site, five link functions, danger show/hide,
     # key mapper and replay manager getter must each resolve unambiguously.
@@ -130,7 +134,8 @@ def verify(image, sections):
     flag = getter + 7 + struct.unpack_from('<i', image, getter + 3)[0]
     print(f'PASS key mapper flag: {len(flag_sites)} call sites agree on RVA 0x{flag:X}')
     for name, at, old in [('script cursor', walker + 3, 0x12e8),
-                           ('model link', model + 3, 0x43a0), ('slot stride', save + 0x1f, 0x8750)]:
+                           ('model link', model + 3, 0x43a0), ('slot stride', save + 0x1f, 0x8750),
+                           ('frame counter', frame + 2, 0x3e7c)]:
         original = image[at:at + 4]
         struct.pack_into('<I', image, at, old)
         try:
@@ -142,7 +147,7 @@ def verify(image, sections):
                 raise AssertionError(f'Guard accepted stale {name}')
         finally:
             image[at:at + 4] = original
-    print('PASS regression: startup guard rejects stale script, model and slot layouts')
+    print('PASS regression: startup guard rejects stale script, model, slot and frame-counter layouts')
 
 
 def main():

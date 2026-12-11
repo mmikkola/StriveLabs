@@ -134,7 +134,7 @@ They use Eddienput notation: `W` wait, `X` tap, `[X]` hold, `]X[` release, `+` s
 
 It's a UE4SS C++ mod, built with xmake inside an RE-UE4SS checkout. The DLL goes in `ue4ss/Mods/StriveLabs/dlls/main.dll`. The menu uses [Dear ImGui](https://github.com/ocornut/imgui) (MIT, in `third_party/imgui`) and the Barlow fonts (SIL Open Font License, in `ue4ss/StriveLabs_fonts`). Baked paks are compressed with [zlib](https://zlib.net) (zlib license, fetched by xmake). Script & boxes' instruction database: [BBScriptDX](https://gamebanana.com/tools/24481) by Sliyne, [bbscript](https://github.com/super-continent/bbscript) by super-continent.
 
-The native layouts target the December 11, 2026 game update. Startup checks the script cursor, model link and rollback slot stride before installing hooks; an unsupported layout leaves StriveLabs off and writes the reason to `combo_log.txt`.
+The native layouts target the December 11, 2026 game update. Startup checks the script cursor, model link, rollback slot stride and battle-frame counter before installing hooks; an unsupported layout leaves StriveLabs off and writes the reason to `combo_log.txt`.
 
 After a game update, `tools/verify_game_layout.py` checks these assumptions and the replay repair signatures against the actual executable code. Steam encrypts the code on disk, so run the game with the mod disabled and pass its shipping process ID:
 

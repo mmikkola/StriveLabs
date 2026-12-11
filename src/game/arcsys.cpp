@@ -64,13 +64,17 @@ void ASWValidateLayout() {
     const auto save = sigscan::get().scan(
         "\x48\x89\x74\x24\x00\x57\x48\x83\xEC\x00\x8B\x41\x00\x48\x8B\xF9\xFF\xC0",
         "xxxx?xxxx?xx?xxxxx");
+    const auto frame = sigscan::get().scan(
+        "\xFF\x81\x00\x00\x00\x00\xC3\xCC\xCC\xCC\xCC\xCC\xCC\xCC\xCC\xCC\x40\x53\x48\x83\xEC\x30\x44\x8B\x89",
+        "xx????xxxxxxxxxxxxxxxxxxx");
     if (*reinterpret_cast<const uint32_t*>(walker + 3) != 0x1338 ||
         *reinterpret_cast<const uint32_t*>(model + 3) != 0x43F0 ||
         std::memcmp(reinterpret_cast<const void*>(save + 0x1C), "\x48\x69\xF0", 3) != 0 ||
-        *reinterpret_cast<const uint32_t*>(save + 0x1F) != sizeof(asw_rollback::backup_data))
+        *reinterpret_cast<const uint32_t*>(save + 0x1F) != sizeof(asw_rollback::backup_data) ||
+        *reinterpret_cast<const uint32_t*>(frame + 2) != asw_engine::GameFrameOffset)
       throw std::runtime_error("layout changed");
   } catch (const std::exception&) {
-    throw std::runtime_error("unsupported game layout (script context, actor links or rollback slots changed)");
+    throw std::runtime_error("unsupported game layout (script context, actor links, rollback slots or frame counter changed)");
   }
 }
 
